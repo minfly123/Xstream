@@ -524,6 +524,12 @@ private fun HomeScreen(
     searching: Boolean, favorites: Set<String>, onQuery: (String) -> Unit, onSearch: () -> Unit,
     onOpen: (CatalogItem) -> Unit, onAbout: () -> Unit, onRefresh: () -> Unit, onClear: () -> Unit
 ) {
+    var catalogFilter by remember { mutableStateOf("semua") }
+    val visibleCatalog = when (catalogFilter) {
+        "ugc" -> catalog.filter { it.type == "ugc" }
+        "ogv" -> catalog.filter { it.type == "ogv" }
+        else -> catalog
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 100.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -581,6 +587,16 @@ private fun HomeScreen(
                 }
             }
         }
+        if (!searching) item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NeoButton("SEMUA", p, Modifier.weight(1f), if (catalogFilter == "semua") p.accent else p.surfaceAlt,
+                    onClick = { catalogFilter = "semua" })
+                NeoButton("UGC", p, Modifier.weight(1f), if (catalogFilter == "ugc") p.accent else p.surfaceAlt,
+                    onClick = { catalogFilter = "ugc" })
+                NeoButton("OGV", p, Modifier.weight(1f), if (catalogFilter == "ogv") p.accent else p.surfaceAlt,
+                    onClick = { catalogFilter = "ogv" })
+            }
+        }
         if (loading) item { Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = p.text) } }
         if (!loading && error != null) item {
             NeoCard(p, Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -589,10 +605,10 @@ private fun HomeScreen(
                 NeoButton("COBA LAGI", p, onClick = onRefresh)
             }
         }
-        if (!loading && error == null && catalog.isEmpty()) item {
+        if (!loading && error == null && visibleCatalog.isEmpty()) item {
             Text("Belum ada judul untuk ditampilkan.", color = p.muted, modifier = Modifier.padding(22.dp))
         }
-        items(catalog, key = { "${it.type}-${it.id}" }) { item ->
+        items(visibleCatalog, key = { "${it.type}-${it.id}" }) { item ->
             MediaCard(item, p, favorites.contains(item.id), Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { onOpen(item) }
         }
     }
