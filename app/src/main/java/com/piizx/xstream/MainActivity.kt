@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -727,9 +728,13 @@ private fun OnlinePlayerSurface(stream: StreamInfo, autoplay: Boolean) {
             .setConnectTimeoutMs(15000).setReadTimeoutMs(25000)
         val factory = DefaultMediaSourceFactory(http)
         ExoPlayer.Builder(context).build().apply {
-            val video = factory.createMediaSource(ExoMediaItem.fromUri(stream.videoUrl))
+            val videoItem = ExoMediaItem.Builder().setUri(stream.videoUrl)
+                .setMimeType(MimeTypes.VIDEO_MP4).build()
+            val video = factory.createMediaSource(videoItem)
             val source = stream.audioUrl?.takeIf { it.isNotBlank() }?.let { audioUrl ->
-                MergingMediaSource(video, factory.createMediaSource(ExoMediaItem.fromUri(audioUrl)))
+                val audioItem = ExoMediaItem.Builder().setUri(audioUrl)
+                    .setMimeType(MimeTypes.AUDIO_MP4).build()
+                MergingMediaSource(video, factory.createMediaSource(audioItem))
             } ?: video
             setMediaSource(source); prepare(); playWhenReady = autoplay
         }
@@ -745,9 +750,13 @@ private fun OfflinePlayerSurface(media: DownloadedMedia, autoplay: Boolean) {
     val exoPlayer = remember(media) {
         val factory = DefaultMediaSourceFactory(DefaultDataSource.Factory(context))
         ExoPlayer.Builder(context).build().apply {
-            val video = factory.createMediaSource(ExoMediaItem.fromUri(Uri.fromFile(File(media.videoPath))))
+            val videoItem = ExoMediaItem.Builder().setUri(Uri.fromFile(File(media.videoPath)))
+                .setMimeType(MimeTypes.VIDEO_MP4).build()
+            val video = factory.createMediaSource(videoItem)
             val source = if (media.audioPath.isNotBlank() && File(media.audioPath).exists()) {
-                MergingMediaSource(video, factory.createMediaSource(ExoMediaItem.fromUri(Uri.fromFile(File(media.audioPath)))))
+                val audioItem = ExoMediaItem.Builder().setUri(Uri.fromFile(File(media.audioPath)))
+                    .setMimeType(MimeTypes.AUDIO_MP4).build()
+                MergingMediaSource(video, factory.createMediaSource(audioItem))
             } else video
             setMediaSource(source); prepare(); playWhenReady = autoplay
         }
