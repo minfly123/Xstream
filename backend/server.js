@@ -64,7 +64,7 @@ async function home(page = 1, size = 20) {
     cards: (data?.cards || []).map(card => ({
       type: card.type,
       card_type: card.card_type,
-      id: card.aid || card.season_id || null,
+      id: card.season_id || card.aid || null,
       title: card.title || "",
       cover: card.cover || "",
       duration: card.duration || null,
@@ -140,7 +140,8 @@ async function playurl(id, isOgv = false, quality = 64) {
       quality: entry.quality,
       bandwidth: entry.bandwidth,
       size: entry.size,
-      url: entry.url || null
+      url: entry.url || null,
+      backup_url: entry.backup_url || []
     })).filter(entry => entry.url)
   };
 }
