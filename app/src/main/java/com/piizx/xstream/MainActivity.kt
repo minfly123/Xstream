@@ -381,7 +381,6 @@ fun XstreamApp() {
                 BottomNav(p, selectedTab, Modifier.align(Alignment.BottomCenter)) { selectedTab = it; if (it == "Beranda") { searching = false; query = ""; scope.launch { loadHome() } }; if (it == "Unduhan") scope.launch { refreshDownloads() } }
             }
               }
-            }
         }
     }
 }
@@ -645,7 +644,9 @@ private fun OnlinePlayerSurface(stream: StreamInfo, autoplay: Boolean) {
         val factory = DefaultMediaSourceFactory(http)
         ExoPlayer.Builder(context).build().apply {
             val video = factory.createMediaSource(ExoMediaItem.fromUri(stream.videoUrl))
-            val source = if (!stream.audioUrl.isNullOrBlank()) MergingMediaSource(video, factory.createMediaSource(ExoMediaItem.fromUri(stream.audioUrl))) else video
+            val source = stream.audioUrl?.takeIf { it.isNotBlank() }?.let { audioUrl ->
+                MergingMediaSource(video, factory.createMediaSource(ExoMediaItem.fromUri(audioUrl)))
+            } ?: video
             setMediaSource(source); prepare(); playWhenReady = autoplay
         }
     }
