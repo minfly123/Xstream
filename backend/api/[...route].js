@@ -55,7 +55,7 @@ async function apiGet(endpoint, params = {}) {
 async function home(page = 1, size = 20) {
   const data = await apiGet("/intl/gateway/web/v2/home/recommend", { pn: String(page), ps: String(size) });
   return { cards: (data?.cards || []).map(card => ({
-    type: card.type, card_type: card.card_type, id: card.aid || card.season_id || null,
+    type: card.type, card_type: card.card_type, media_type: card.season_id ? "ogv" : "ugc", id: card.aid || card.season_id || null,
     title: card.title || "", cover: card.cover || "", duration: card.duration || null,
     view: card.view || null, author: card.author?.nickname || null
   })) };
