@@ -11,5 +11,8 @@
       "src": "/(.*)",
       "dest": "/api/[...route].js"
     }
+  ],
+  "regions": [
+    "sin1"
   ]
 }
