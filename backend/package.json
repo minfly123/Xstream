@@ -1,0 +1,12 @@
+{
+  "name": "xstream-catalogue-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Node.js catalogue API bridge for Xstream",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
