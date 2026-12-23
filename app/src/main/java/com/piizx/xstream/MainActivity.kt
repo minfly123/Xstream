@@ -179,7 +179,7 @@ private suspend fun fetchStream(request: PlayRequest, quality: Int): StreamInfo 
             val videoBackups = buildList {
                 val backup = video.optJSONArray("backup_url")
                 if (backup != null) for (i in 0 until backup.length()) {
-                    backup.optString(i).takeIf { it.startsWith("http") }?.let(::add)
+                    backup.optString(i).takeIf { it.startsWith("http") }?.let { add(it) }
                 }
                 video.safeString("backup_url").takeIf { it.startsWith("http") }?.let(::add)
             }.distinct()
