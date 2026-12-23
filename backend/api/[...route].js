@@ -105,7 +105,8 @@ async function playurl(id, isOgv, quality) {
       backup_url: v.video_resource?.backup_url || null
     })).filter(v => v.url),
     audios: (player.audio_resource || []).map(a => ({
-      quality: a.quality, bandwidth: a.bandwidth, size: a.size, url: a.url || null
+      quality: a.quality, bandwidth: a.bandwidth, size: a.size,
+      url: a.url || null, backup_url: a.backup_url || []
     })).filter(a => a.url)
   };
 }
