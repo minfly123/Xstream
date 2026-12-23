@@ -479,7 +479,24 @@ fun XstreamApp() {
                     downloading = downloadBusy, message = downloadMessage,
                     downloadPercent = downloadPercent, downloadStage = downloadStage,
                     onBack = { selected = null; downloadMessage = null },
-                    onPlay = { playRequest = PlayRequest(selected!!.id, selected!!.type, selected!!.title); offlineMedia = null },
+                    onPlay = {
+                        val item = selected!!
+                        if (item.type == "ogv") {
+                            scope.launch {
+                                try {
+                                    val firstEpisode = fetchEpisodes(item.id).firstOrNull()
+                                        ?: throw IllegalStateException("Episode belum tersedia untuk judul ini.")
+                                    playRequest = PlayRequest(firstEpisode.id, "ogv", "${item.title} · ${firstEpisode.title}")
+                                    offlineMedia = null
+                                } catch (e: Exception) {
+                                    downloadMessage = e.message ?: "Episode tidak dapat dimuat."
+                                }
+                            }
+                        } else {
+                            playRequest = PlayRequest(item.id, "ugc", item.title)
+                            offlineMedia = null
+                        }
+                    },
                     onDownload = { scope.launch { startDownload(PlayRequest(selected!!.id, selected!!.type, selected!!.title), selected!!.cover) } },
                     onToggleFavorite = { toggleFavorite(selected!!.id) },
                     onPlayEpisode = { ep -> playRequest = PlayRequest(ep.id, "ogv", "${selected!!.title} · ${ep.title}"); offlineMedia = null },
