@@ -117,6 +117,42 @@ async function episodes(seasonId) {
   return { season_id: id, series: series?.series || [], count: list.length, episodes: list };
 }
 
+
+async function playurl(id, isOgv = false, quality = 64) {
+  const cleanId = String(id).match(/\\d+/)?.[0];
+  if (!cleanId) throw new Error("A valid media ID is required");
+  const params = isOgv
+    ? { ep_id: cleanId, qn: String(quality), type: "0", tf: "0" }
+    : { aid: cleanId, qn: String(quality), type: "0", tf: "0" };
+  const data = await apiGet("/intl/gateway/web/playurl", params);
+  const player = data?.playurl || {};
+  return {
+    quality: player.quality,
+    duration_ms: player.duration,
+    videos: (player.video || []).map(entry => ({
+      quality: entry.video_resource?.quality,
+      bandwidth: entry.video_resource?.bandwidth,
+      size: entry.video_resource?.size,
+      url: entry.video_resource?.url || null,
+      backup_url: entry.video_resource?.backup_url || null
+    })).filter(entry => entry.url),
+    audios: (player.audio_resource || []).map(entry => ({
+      quality: entry.quality,
+      bandwidth: entry.bandwidth,
+      size: entry.size,
+      url: entry.url || null
+    })).filter(entry => entry.url)
+  };
+}
+
+async function subtitle(id, isOgv = true) {
+  const cleanId = String(id).match(/\\d+/)?.[0];
+  if (!cleanId) throw new Error("A valid media ID is required");
+  const data = await apiGet("/intl/gateway/web/v2/subtitle",
+    isOgv ? { episode_id: cleanId } : { aid: cleanId });
+  return { subtitles: data?.subtitles || [] };
+}
+
 function send(response, status, body) {
   response.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
