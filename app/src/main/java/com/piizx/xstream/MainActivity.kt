@@ -84,7 +84,12 @@ private val DarkPalette = Palette(
 data class CatalogItem(val id: String, val type: String, val title: String, val cover: String, val author: String, val duration: String)
 data class EpisodeItem(val id: String, val title: String, val cover: String)
 data class PlayRequest(val id: String, val type: String, val title: String)
-data class StreamInfo(val videoUrl: String, val audioUrl: String?)
+data class StreamInfo(
+    val videoUrl: String,
+    val audioUrl: String?,
+    val videoBackups: List<String> = emptyList(),
+    val audioBackups: List<String> = emptyList()
+)
 data class DownloadedMedia(
     val id: String, val type: String, val title: String, val cover: String,
     val videoPath: String, val audioPath: String, val savedAt: Long
@@ -157,19 +162,45 @@ private suspend fun fetchEpisodes(seasonId: String): List<EpisodeItem> {
 }
 
 private suspend fun fetchStream(request: PlayRequest, quality: Int): StreamInfo {
-    val json = apiGet("/api/playurl?id=${Uri.encode(request.id)}&type=${request.type}&quality=$quality")
-    val videos = json.optJSONArray("videos") ?: throw IllegalStateException("Sumber video tidak tersedia.")
-    val video = (0 until videos.length()).mapNotNull { videos.optJSONObject(it) }
-        .firstOrNull { it.safeString("url").isNotBlank() }
-        ?: throw IllegalStateException("Tidak ada URL video yang dapat digunakan.")
-    val audios = json.optJSONArray("audios")
-    val audio = audios?.let { list ->
-        (0 until list.length()).mapNotNull { list.optJSONObject(it) }
-            .firstOrNull { it.safeString("url").isNotBlank() }?.safeString("url")
+    val qualities = listOf(quality, 64, 32, 16).distinct()
+    var lastError: Exception? = null
+    for (candidateQuality in qualities) {
+        try {
+            val json = apiGet("/api/playurl?id=${Uri.encode(request.id)}&type=${request.type}&quality=$candidateQuality")
+            val videos = json.optJSONArray("videos") ?: continue
+            val video = (0 until videos.length()).mapNotNull { videos.optJSONObject(it) }
+                .firstOrNull { it.safeString("url").isNotBlank() } ?: continue
+            val audios = json.optJSONArray("audios")
+            val audioObject = audios?.let { list ->
+                (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+                    .firstOrNull { it.safeString("url").isNotBlank() }
+            }
+            val videoBackups = buildList {
+                val backup = video.optJSONArray("backup_url")
+                if (backup != null) for (i in 0 until backup.length()) {
+                    backup.optString(i).takeIf { it.startsWith("http") }?.let(::add)
+                }
+                video.safeString("backup_url").takeIf { it.startsWith("http") }?.let(::add)
+            }.distinct()
+            val audioBackups = buildList {
+                val backup = audioObject?.optJSONArray("backup_url")
+                if (backup != null) for (i in 0 until backup.length()) {
+                    backup.optString(i).takeIf { it.startsWith("http") }?.let(::add)
+                }
+                audioObject?.safeString("backup_url")?.takeIf { it.startsWith("http") }?.let(::add)
+            }.distinct()
+            return StreamInfo(
+                video.safeString("url"),
+                audioObject?.safeString("url")?.takeIf { it.isNotBlank() },
+                videoBackups,
+                audioBackups
+            )
+        } catch (e: Exception) {
+            lastError = e
+        }
     }
-    return StreamInfo(video.safeString("url"), audio)
+    throw lastError ?: IllegalStateException("Sumber video tidak tersedia pada kualitas yang diminta.")
 }
-
 private fun downloadDirectory(context: Context): File {
     val base = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: context.filesDir
     return File(base, "Xstream").apply { mkdirs() }
@@ -185,45 +216,98 @@ private suspend fun downloadMedia(
     val videoFile = File(dir, "$key.video.m4s")
     val audioFile = File(dir, "$key.audio.m4s")
     val metaFile = File(dir, "$key.json")
+    val temporaryMeta = File(dir, "$key.json.part")
     videoFile.delete()
     audioFile.delete()
+    metaFile.delete()
     try {
-        copyRemoteFile(stream.videoUrl, videoFile)
-        if (!stream.audioUrl.isNullOrBlank()) copyRemoteFile(stream.audioUrl, audioFile)
-        val result = DownloadedMedia(request.id, request.type, request.title, cover,
-            videoFile.absolutePath, if (audioFile.exists()) audioFile.absolutePath else "", System.currentTimeMillis())
+        copyRemoteFile(listOf(stream.videoUrl) + stream.videoBackups, videoFile)
+        if (!stream.audioUrl.isNullOrBlank()) {
+            copyRemoteFile(listOf(stream.audioUrl) + stream.audioBackups, audioFile)
+        }
+        val result = DownloadedMedia(
+            request.id, request.type, request.title, cover,
+            videoFile.absolutePath,
+            if (audioFile.exists()) audioFile.absolutePath else "",
+            System.currentTimeMillis()
+        )
         val meta = JSONObject().apply {
             put("id", result.id); put("type", result.type); put("title", result.title)
             put("cover", result.cover); put("videoPath", result.videoPath)
             put("audioPath", result.audioPath); put("savedAt", result.savedAt)
+            put("videoBytes", videoFile.length()); put("audioBytes", audioFile.takeIf { it.exists() }?.length() ?: 0L)
         }
-        metaFile.writeText(meta.toString())
+        temporaryMeta.writeText(meta.toString())
+        if (!temporaryMeta.renameTo(metaFile)) {
+            temporaryMeta.copyTo(metaFile, overwrite = true)
+            temporaryMeta.delete()
+        }
         result
     } catch (e: Exception) {
-        videoFile.delete(); audioFile.delete(); metaFile.delete()
+        videoFile.delete(); audioFile.delete(); metaFile.delete(); temporaryMeta.delete()
         throw e
     }
 }
 
-private fun copyRemoteFile(url: String, destination: File) {
-    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-        connectTimeout = 20000
-        readTimeout = 120000
-        instanceFollowRedirects = true
-        setRequestProperty("User-Agent", USER_AGENT)
-        setRequestProperty("Referer", "https://www.bilibili.tv/")
-        setRequestProperty("Origin", "https://www.bilibili.tv")
-    }
-    try {
-        val code = connection.responseCode
-        if (code !in 200..299) throw IllegalStateException("Unduhan ditolak oleh sumber (HTTP $code).")
-        connection.inputStream.use { input ->
-            FileOutputStream(destination).use { output -> input.copyTo(output, 64 * 1024) }
+private fun copyRemoteFile(urls: List<String>, destination: File) {
+    var lastError: Exception? = null
+    for (remoteUrl in urls.distinct()) {
+        val temporary = File(destination.parentFile, destination.name + ".part")
+        temporary.delete()
+        val connection = try {
+            (URL(remoteUrl).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 25000
+                readTimeout = 180000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Referer", "https://www.bilibili.tv/id/")
+                setRequestProperty("Origin", "https://www.bilibili.tv")
+                setRequestProperty("Accept", "*/*")
+                setRequestProperty("Accept-Encoding", "identity")
+            }
+        } catch (e: Exception) {
+            lastError = e
+            continue
         }
-        if (!destination.exists() || destination.length() == 0L) throw IllegalStateException("Berkas unduhan kosong.")
-    } finally { connection.disconnect() }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) throw IllegalStateException("Sumber menolak unduhan (HTTP $code).")
+            val contentType = connection.contentType.orEmpty().lowercase(Locale.ROOT)
+            if (contentType.contains("text/html") || contentType.contains("application/json")) {
+                throw IllegalStateException("Sumber mengirim halaman error, bukan data video.")
+            }
+            val expectedLength = connection.contentLengthLong
+            connection.inputStream.use { input ->
+                FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(128 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count > 0) output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            val actualLength = temporary.length()
+            if (actualLength <= 0L) throw IllegalStateException("Berkas unduhan kosong.")
+            if (expectedLength > 0L && actualLength != expectedLength) {
+                throw IllegalStateException("Unduhan terputus: $actualLength dari $expectedLength byte.")
+            }
+            if (destination.exists()) destination.delete()
+            if (!temporary.renameTo(destination)) {
+                temporary.copyTo(destination, overwrite = true)
+                temporary.delete()
+            }
+            return
+        } catch (e: Exception) {
+            lastError = e
+            temporary.delete()
+        } finally {
+            connection.disconnect()
+        }
+    }
+    throw lastError ?: IllegalStateException("Semua alamat unduhan gagal diakses.")
 }
-
 private suspend fun loadDownloads(context: Context): List<DownloadedMedia> = withContext(Dispatchers.IO) {
     downloadDirectory(context).listFiles { file -> file.extension == "json" }
         ?.mapNotNull { file ->
