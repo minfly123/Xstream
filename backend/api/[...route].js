@@ -54,14 +54,18 @@ async function apiGet(endpoint, params = {}) {
 
 async function home(page = 1, size = 20) {
   const data = await apiGet("/intl/gateway/web/v2/home/recommend", { pn: String(page), ps: String(size) });
-  // Xstream's catalogue is focused on Bstation's licensed OGV catalogue.
-  // UGC cards are creator uploads and look like a general video-sharing feed.
-  const cards = (data?.cards || []).filter(card => card.season_id);
-  return { cards: cards.map(card => ({
-    type: "ogv", card_type: card.card_type, media_type: "ogv", id: card.season_id,
-    title: card.title || "", cover: card.cover || "", duration: card.duration || null,
-    view: card.view || null, author: card.author?.nickname || card.up_name || null
-  })) };
+  const cards = (data?.cards || []).map(card => {
+    const isOgv = Boolean(card.season_id);
+    const id = isOgv ? card.season_id : (card.aid || card.id);
+    if (!id) return null;
+    return {
+      type: isOgv ? "ogv" : "ugc", card_type: card.card_type,
+      media_type: isOgv ? "ogv" : "ugc", id,
+      title: card.title || "", cover: card.cover || "", duration: card.duration || null,
+      view: card.view || null, author: card.author?.nickname || card.up_name || ""
+    };
+  }).filter(card => card && card.title); 
+  return { cards };
 }
 
 async function search(keyword, page = 1, size = 20) {
@@ -69,12 +73,13 @@ async function search(keyword, page = 1, size = 20) {
   const data = await apiGet("/intl/gateway/web/v2/search_v2", { keyword, pn: String(page), ps: String(size) });
   const items = [];
   for (const mod of data?.modules || []) for (const item of mod.items || []) {
-    // Keep only series/episode catalogue entries, not user-uploaded clips.
-    if (!item.season_id) continue;
+    const isOgv = Boolean(item.season_id);
+    const id = isOgv ? item.season_id : (item.aid || item.id);
+    if (!id || !item.title) continue;
     items.push({
-      type: "ogv", id: item.season_id,
+      type: isOgv ? "ogv" : "ugc", id,
       title: item.title || "", cover: item.cover || "", duration: item.duration || null,
-      view: item.view || null, author: item.author?.nickname || item.up_name || null
+      view: item.view || null, author: item.author?.nickname || item.up_name || ""
     });
   }
   return { keyword, count: items.length, items };
