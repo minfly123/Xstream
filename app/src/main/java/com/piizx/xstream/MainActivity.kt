@@ -611,7 +611,7 @@ private fun MediaCard(item: CatalogItem, p: Palette, favorite: Boolean, modifier
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (item.type == "ogv") "SERIAL" else "VIDEO", color = p.text, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
+                Text(if (item.type == "ogv") "SERIAL RESMI" else "VIDEO KOMUNITAS", color = p.text, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.3.sp)
                 Spacer(Modifier.height(5.dp))
                 Text(item.title, color = p.text, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, maxLines = 3)
                 if (item.author.isNotBlank()) Text(item.author, color = p.muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.padding(top = 5.dp))
@@ -657,7 +657,7 @@ private fun DetailScreen(
                     if (item.cover.isNotBlank()) AsyncImage(item.cover, item.title, Modifier.fillMaxSize())
                     else Box(Modifier.fillMaxSize().background(p.accent2))
                     Box(Modifier.fillMaxSize().background(p.background.copy(alpha = .42f)))
-                    Text(if (item.type == "ogv") "SERIAL" else "VIDEO", color = p.text, fontSize = 12.sp,
+                    Text(if (item.type == "ogv") "SERIAL RESMI" else "VIDEO KOMUNITAS", color = p.text, fontSize = 12.sp,
                         fontWeight = FontWeight.Black, modifier = Modifier.align(Alignment.BottomStart).padding(20.dp))
                 }
             }
