@@ -331,11 +331,12 @@ fun XstreamApp() {
 
     MaterialTheme(colorScheme = scheme) {
         Surface(Modifier.fillMaxSize(), color = p.background) {
+            Box(Modifier.fillMaxSize()) {
             when {
                 showAbout -> AboutScreen(p) { showAbout = false }
                 playRequest != null -> PlayerScreen(
                     request = playRequest!!, offline = offlineMedia, palette = p,
-                    autoplay = autoplay, onBack = { playRequest = null; offlineMedia = null }
+                    autoplay = autoplay, quality = quality, onBack = { playRequest = null; offlineMedia = null }
                 )
                 selected != null -> DetailScreen(
                     item = selected!!, palette = p, isFavorite = favorites.contains(selected!!.id),
