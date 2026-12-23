@@ -121,6 +121,21 @@ private suspend fun apiGet(path: String): JSONObject = withContext(Dispatchers.I
 private fun JSONObject.safeString(key: String): String =
     optString(key).takeIf { it.isNotBlank() && it != "null" } ?: ""
 
+private fun friendlyPlaybackError(message: String?): String {
+    val raw = message.orEmpty().trim()
+    val code = Regex("(?:Bstation API\\s*)?(\\d{6,})").find(raw)?.groupValues?.getOrNull(1)
+    return when {
+        code != null ->
+            "Bstation tidak memberikan sumber video (kode $code). Konten mungkin tidak tersedia, aksesnya dibatasi, atau data pemutar dari penyedia tidak cocok. Coba konten resmi lain yang tersedia."
+        raw.contains("HTTP 403", ignoreCase = true) ->
+            "Akses ke sumber video ditolak oleh penyedia. Coba konten resmi lain yang tersedia."
+        raw.contains("HTTP 5", ignoreCase = true) || raw.contains("timeout", ignoreCase = true) ->
+            "Server sedang bermasalah atau lambat. Periksa koneksi lalu coba lagi."
+        raw.isBlank() -> "Sumber video tidak dapat dimuat. Coba lagi beberapa saat."
+        else -> raw
+    }
+}
+
 private suspend fun fetchHome(): List<CatalogItem> {
     val array = apiGet("/api/home?page=1&size=24").optJSONArray("cards") ?: return emptyList()
     return buildList {
@@ -696,7 +711,7 @@ private fun PlayerScreen(request: PlayRequest, offline: DownloadedMedia?, palett
     LaunchedEffect(request, offline) {
         if (offline == null) {
             try { stream = fetchStream(request, quality) }
-            catch (e: Exception) { error = e.message ?: "Sumber video tidak dapat diambil." }
+            catch (e: Exception) { error = friendlyPlaybackError(e.message) }
             finally { loading = false }
         }
     }
