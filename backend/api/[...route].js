@@ -152,10 +152,17 @@ module.exports = async function handler(req, res) {
     }
     return res.status(404).json({ ok: false, error: "Route not found" });
   } catch (error) {
-    const detail = String(error?.message || error);
-    const network = /ENOTFOUND|EAI_AGAIN|ECONN|fetch failed|timeout/i.test(detail);
-    return res.status(network ? 503 : 502).json({
-      ok: false, error: network ? "Upstream network/DNS error" : "Bstation API error", detail
+    const raw = String(error?.message || error);
+    const restricted = /10015001|版权地区受限|region restricted/i.test(raw);
+    const network = /ENOTFOUND|EAI_AGAIN|ECONN|fetch failed|timeout/i.test(raw);
+    const status = restricted ? 403 : network ? 503 : 502;
+    const detail = restricted
+      ? "Konten ini tidak tersedia untuk wilayah akun atau lokasi saat ini. Coba judul lain yang tersedia."
+      : raw;
+    return res.status(status).json({
+      ok: false,
+      error: restricted ? "Konten dibatasi wilayah" : network ? "Gangguan jaringan ke Bstation" : "Bstation gagal memproses permintaan",
+      detail
     });
   }
 };
