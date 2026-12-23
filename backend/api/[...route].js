@@ -76,7 +76,7 @@ async function search(keyword, page = 1, size = 20) {
 }
 
 async function episodes(seasonId) {
-  const id = String(seasonId).match(/\\d+/)?.[0];
+  const id = String(seasonId).match(/\d+/)?.[0];
   if (!id) throw new Error("Season ID tidak valid");
   const [series, data] = await Promise.all([
     apiGet("/intl/gateway/web/v2/ogv/play/series", { season_id: id }).catch(() => null),
@@ -90,7 +90,7 @@ async function episodes(seasonId) {
 }
 
 async function playurl(id, isOgv, quality) {
-  const cleanId = String(id).match(/\\d+/)?.[0];
+  const cleanId = String(id).match(/\d+/)?.[0];
   if (!cleanId) throw new Error("ID video/episode tidak valid");
   const params = isOgv
     ? { ep_id: cleanId, qn: String(quality), type: "0", tf: "0" }
@@ -111,7 +111,7 @@ async function playurl(id, isOgv, quality) {
 }
 
 async function subtitles(id, isOgv) {
-  const cleanId = String(id).match(/\\d+/)?.[0];
+  const cleanId = String(id).match(/\d+/)?.[0];
   if (!cleanId) throw new Error("ID video/episode tidak valid");
   const data = await apiGet("/intl/gateway/web/v2/subtitle",
     isOgv ? { episode_id: cleanId } : { aid: cleanId });
@@ -127,7 +127,7 @@ module.exports = async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
 
   const url = new URL(req.url, "https://xstream-api.vercel.app");
-  const route = url.pathname.replace(/\\/+$/, "") || "/";
+  const route = url.pathname.replace(/\/+$/, "") || "/";
   try {
     if (route === "/health") return res.status(200).json({ ok: true, service: "Xstream API", developer: "PiiZx" });
     if (route === "/api/home") {
