@@ -6,6 +6,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
@@ -223,7 +225,8 @@ private fun downloadDirectory(context: Context): File {
 }
 
 private suspend fun downloadMedia(
-    context: Context, request: PlayRequest, cover: String, quality: Int
+    context: Context, request: PlayRequest, cover: String, quality: Int,
+    onProgress: (String, Long, Long) -> Unit
 ): DownloadedMedia = withContext(Dispatchers.IO) {
     val stream = fetchStream(request, quality)
     val dir = downloadDirectory(context)
@@ -237,9 +240,13 @@ private suspend fun downloadMedia(
     audioFile.delete()
     metaFile.delete()
     try {
-        copyRemoteFile(listOf(stream.videoUrl) + stream.videoBackups, videoFile)
+        copyRemoteFile(listOf(stream.videoUrl) + stream.videoBackups, videoFile) { done, total ->
+            onProgress("Video", done, total)
+        }
         if (!stream.audioUrl.isNullOrBlank()) {
-            copyRemoteFile(listOf(stream.audioUrl) + stream.audioBackups, audioFile)
+            copyRemoteFile(listOf(stream.audioUrl) + stream.audioBackups, audioFile) { done, total ->
+                onProgress("Audio", done, total)
+            }
         }
         val result = DownloadedMedia(
             request.id, request.type, request.title, cover,
@@ -265,7 +272,7 @@ private suspend fun downloadMedia(
     }
 }
 
-private fun copyRemoteFile(urls: List<String>, destination: File) {
+private fun copyRemoteFile(urls: List<String>, destination: File, onProgress: (Long, Long) -> Unit) {
     var lastError: Exception? = null
     for (remoteUrl in urls.distinct()) {
         val temporary = File(destination.parentFile, destination.name + ".part")
@@ -296,10 +303,15 @@ private fun copyRemoteFile(urls: List<String>, destination: File) {
             connection.inputStream.use { input ->
                 FileOutputStream(temporary).use { output ->
                     val buffer = ByteArray(128 * 1024)
+                    var downloaded = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        if (count > 0) output.write(buffer, 0, count)
+                        if (count > 0) {
+                            output.write(buffer, 0, count)
+                            downloaded += count
+                            onProgress(downloaded, expectedLength)
+                        }
                     }
                     output.fd.sync()
                 }
@@ -386,6 +398,10 @@ fun XstreamApp() {
     var searching by remember { mutableStateOf(false) }
     var downloadBusy by remember { mutableStateOf(false) }
     var downloadMessage by remember { mutableStateOf<String?>(null) }
+    var downloadStage by remember { mutableStateOf("") }
+    var downloadPercent by remember { mutableStateOf<Int?>(null) }
+    var downloadBytes by remember { mutableStateOf(0L) }
+    var downloadExpectedBytes by remember { mutableStateOf(0L) }
 
     suspend fun loadHome() {
         loading = true; error = null
@@ -410,12 +426,31 @@ fun XstreamApp() {
             downloadMessage = "Pengaturan hanya Wi-Fi aktif. Sambungkan perangkat ke Wi-Fi untuk mengunduh."
             return
         }
-        downloadBusy = true; downloadMessage = "Mengambil sumber dan menyimpan berkas…"
+        downloadBusy = true
+        downloadStage = "Mengambil sumber video…"
+        downloadPercent = null
+        downloadBytes = 0L
+        downloadExpectedBytes = 0L
+        downloadMessage = "Menyiapkan unduhan…"
         try {
-            downloadMedia(context, request, cover, quality)
+            downloadMedia(context, request, cover, quality) { stage, done, total ->
+                Handler(Looper.getMainLooper()).post {
+                    downloadStage = "Mengunduh $stage"
+                    downloadBytes = done
+                    downloadExpectedBytes = total
+                    downloadPercent = if (total > 0L) ((done * 100L) / total).toInt().coerceIn(0, 100) else null
+                    downloadMessage = if (total > 0L) "Mengunduh $stage · $downloadPercent%" else
+                        "Mengunduh $stage · ${android.text.format.Formatter.formatFileSize(context, done)}"
+                }
+            }
             refreshDownloads()
             downloadMessage = "Unduhan selesai dan tersimpan di perangkat."
+            downloadStage = "Selesai"
+            downloadPercent = 100
+            selected = null
+            selectedTab = "Unduhan"
         } catch (e: Exception) {
+            downloadStage = "Gagal"
             downloadMessage = e.message ?: "Unduhan gagal. Coba lagi."
         } finally { downloadBusy = false }
     }
@@ -442,6 +477,7 @@ fun XstreamApp() {
                 selected != null -> DetailScreen(
                     item = selected!!, palette = p, isFavorite = favorites.contains(selected!!.id),
                     downloading = downloadBusy, message = downloadMessage,
+                    downloadPercent = downloadPercent, downloadStage = downloadStage,
                     onBack = { selected = null; downloadMessage = null },
                     onPlay = { playRequest = PlayRequest(selected!!.id, selected!!.type, selected!!.title); offlineMedia = null },
                     onDownload = { scope.launch { startDownload(PlayRequest(selected!!.id, selected!!.type, selected!!.title), selected!!.cover) } },
@@ -645,6 +681,7 @@ private fun MediaCard(item: CatalogItem, p: Palette, favorite: Boolean, modifier
 @Composable
 private fun DetailScreen(
     item: CatalogItem, palette: Palette, isFavorite: Boolean, downloading: Boolean, message: String?,
+    downloadPercent: Int?, downloadStage: String,
     onBack: () -> Unit, onPlay: () -> Unit, onDownload: () -> Unit, onToggleFavorite: () -> Unit,
     onPlayEpisode: (EpisodeItem) -> Unit, onDownloadEpisode: (EpisodeItem) -> Unit,
     onDownloadAll: (List<EpisodeItem>) -> Unit
@@ -690,7 +727,19 @@ private fun DetailScreen(
                         SectionTitle("Daftar episode", p, "${episodes.size} episode tersedia")
                         if (episodes.isNotEmpty()) NeoButton("↓  UNDUH SEMUA EPISODE", p, Modifier.fillMaxWidth(), p.accent, !downloading) { onDownloadAll(episodes) }
                     }
-                    if (message != null) Text(message, color = p.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                    if (message != null) {
+                        Text(message, color = p.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                        if (downloading) {
+                            Spacer(Modifier.height(8.dp))
+                            if (downloadPercent != null) {
+                                LinearProgressIndicator(progress = { downloadPercent / 100f }, modifier = Modifier.fillMaxWidth())
+                                Text("$downloadPercent% · $downloadStage", color = p.text, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            } else {
+                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                                Text("$downloadStage · menghitung ukuran data", color = p.muted, fontSize = 11.sp)
+                            }
+                        }
+                    }
                 }
             }
             if (item.type == "ogv") {
