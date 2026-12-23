@@ -61,6 +61,7 @@ fun XstreamApp() {
     MaterialTheme(colorScheme = darkColorScheme(background = Ink, surface = Panel, primary = Violet, secondary = Cyan)) {
         Surface(Modifier.fillMaxSize(), color = Ink) {
             if (selected != null) DetailScreen(selected!!, onBack = { selected = null })
+            else if (selectedTab == "Settings") AboutScreen(onBack = { selectedTab = "Home" })
             else Column(Modifier.fillMaxSize()) {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 20.dp)) {
                     item {
@@ -175,5 +176,51 @@ private fun DetailScreen(item: MediaItem, onBack: () -> Unit) {
             Button(onClick = { }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Violet), shape = RoundedCornerShape(14.dp)) { Text("PLAY", fontWeight = FontWeight.Bold, letterSpacing = 1.sp) }
             Text("Playback will be enabled for licensed or owner-authorized video sources.", color = Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 12.dp))
         }
+    }
+}
+
+@Composable
+private fun AboutScreen(onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Ink).padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Text("‹  BACK", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable { onBack() })
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.size(76.dp).clip(RoundedCornerShape(22.dp))
+                .background(Brush.linearGradient(listOf(Violet, Cyan))),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("X", color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.Black)
+        }
+        Text("XSTREAM", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+        Text("Your next watch starts here.", color = Muted, fontSize = 14.sp)
+        Spacer(Modifier.height(8.dp))
+        Text("ABOUT THE APP", color = Cyan, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+        Text("Xstream is a streaming discovery app created to bring your entertainment catalogue into one clean experience.",
+            color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
+        Spacer(Modifier.height(6.dp))
+        AboutInfoRow("Developer", "PiiZx")
+        AboutInfoRow("Application", "Xstream")
+        AboutInfoRow("Version", "1.0.0")
+        AboutInfoRow("Package", "com.piizx.xstream")
+        Spacer(Modifier.height(12.dp))
+        Text("Playback availability depends on the rights and access provided by each content source.",
+            color = Muted, fontSize = 11.sp, lineHeight = 17.sp)
+        Spacer(Modifier.weight(1f))
+        Text("© 2026 PiiZx", color = Muted, fontSize = 11.sp)
+    }
+}
+
+@Composable
+private fun AboutInfoRow(label: String, value: String) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp)).background(Panel).padding(15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        Text(value, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
     }
 }
