@@ -240,14 +240,31 @@ private suspend fun downloadMedia(
     audioFile.delete()
     metaFile.delete()
     try {
-        copyRemoteFile(listOf(stream.videoUrl) + stream.videoBackups, videoFile) { done, total ->
-            onProgress("Video", done, total)
-        }
-        if (!stream.audioUrl.isNullOrBlank()) {
-            copyRemoteFile(listOf(stream.audioUrl) + stream.audioBackups, audioFile) { done, total ->
-                onProgress("Audio", done, total)
+        var lastDownloadError: Exception? = null
+        var downloaded = false
+        for (attempt in 0..1) {
+            try {
+                val freshStream = if (attempt == 0) stream else fetchStream(request, quality)
+                copyRemoteFile(listOf(freshStream.videoUrl) + freshStream.videoBackups, videoFile) { done, total ->
+                    onProgress("Video", done, total)
+                }
+                if (!freshStream.audioUrl.isNullOrBlank()) {
+                    copyRemoteFile(listOf(freshStream.audioUrl) + freshStream.audioBackups, audioFile) { done, total ->
+                        onProgress("Audio", done, total)
+                    }
+                }
+                downloaded = true
+                break
+            } catch (e: Exception) {
+                lastDownloadError = e
+                videoFile.delete()
+                audioFile.delete()
+                val msg = e.message.orEmpty()
+                if (attempt == 0 && (msg.contains("HTTP 400") || msg.contains("HTTP 403") || msg.contains("expired", true))) continue
+                throw e
             }
         }
+        if (!downloaded) throw lastDownloadError ?: IllegalStateException("Unduhan tidak berhasil.")
         val result = DownloadedMedia(
             request.id, request.type, request.title, cover,
             videoFile.absolutePath,
@@ -287,6 +304,8 @@ private fun copyRemoteFile(urls: List<String>, destination: File, onProgress: (L
                 setRequestProperty("Origin", "https://www.bilibili.tv")
                 setRequestProperty("Accept", "*/*")
                 setRequestProperty("Accept-Encoding", "identity")
+                setRequestProperty("Accept-Language", "id-ID,id;q=0.9,en;q=0.8")
+                setRequestProperty("Connection", "keep-alive")
             }
         } catch (e: Exception) {
             lastError = e
@@ -497,7 +516,22 @@ fun XstreamApp() {
                             offlineMedia = null
                         }
                     },
-                    onDownload = { scope.launch { startDownload(PlayRequest(selected!!.id, selected!!.type, selected!!.title), selected!!.cover) } },
+                    onDownload = {
+                        val item = selected!!
+                        scope.launch {
+                            if (item.type == "ogv") {
+                                try {
+                                    val firstEpisode = fetchEpisodes(item.id).firstOrNull()
+                                        ?: throw IllegalStateException("Episode belum tersedia untuk judul ini.")
+                                    startDownload(PlayRequest(firstEpisode.id, "ogv", "${item.title} · ${firstEpisode.title}"), firstEpisode.cover.ifBlank { item.cover })
+                                } catch (e: Exception) {
+                                    downloadMessage = e.message ?: "Episode tidak dapat disiapkan untuk diunduh."
+                                }
+                            } else {
+                                startDownload(PlayRequest(item.id, "ugc", item.title), item.cover)
+                            }
+                        }
+                    },
                     onToggleFavorite = { toggleFavorite(selected!!.id) },
                     onPlayEpisode = { ep -> playRequest = PlayRequest(ep.id, "ogv", "${selected!!.title} · ${ep.title}"); offlineMedia = null },
                     onDownloadEpisode = { ep -> scope.launch { startDownload(PlayRequest(ep.id, "ogv", "${selected!!.title} · ${ep.title}"), ep.cover.ifBlank { selected!!.cover }) } },
@@ -821,19 +855,40 @@ private fun OnlinePlayerSurface(stream: StreamInfo, autoplay: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val exoPlayer = remember(stream) {
         val http = DefaultHttpDataSource.Factory().setUserAgent(USER_AGENT)
-            .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.tv/", "Origin" to "https://www.bilibili.tv"))
-            .setConnectTimeoutMs(15000).setReadTimeoutMs(25000)
+            .setDefaultRequestProperties(mapOf(
+                "Referer" to "https://www.bilibili.tv/",
+                "Origin" to "https://www.bilibili.tv",
+                "Accept" to "*/*",
+                "Accept-Language" to "id-ID,id;q=0.9,en;q=0.8"
+            ))
+            .setConnectTimeoutMs(20000).setReadTimeoutMs(45000)
         val factory = DefaultMediaSourceFactory(http)
         ExoPlayer.Builder(context).build().apply {
-            val videoItem = ExoMediaItem.Builder().setUri(stream.videoUrl)
-                .setMimeType(MimeTypes.VIDEO_MP4).build()
-            val video = factory.createMediaSource(videoItem)
-            val source = stream.audioUrl?.takeIf { it.isNotBlank() }?.let { audioUrl ->
-                val audioItem = ExoMediaItem.Builder().setUri(audioUrl)
-                    .setMimeType(MimeTypes.AUDIO_MP4).build()
-                MergingMediaSource(video, factory.createMediaSource(audioItem))
-            } ?: video
-            setMediaSource(source); prepare(); playWhenReady = autoplay
+            fun sourceFor(videoUrl: String): androidx.media3.exoplayer.source.MediaSource {
+                val videoItem = ExoMediaItem.Builder().setUri(videoUrl)
+                    .setMimeType(MimeTypes.VIDEO_MP4).build()
+                val video = factory.createMediaSource(videoItem)
+                return stream.audioUrl?.takeIf { it.isNotBlank() }?.let { audioUrl ->
+                    val audioItem = ExoMediaItem.Builder().setUri(audioUrl)
+                        .setMimeType(MimeTypes.AUDIO_MP4).build()
+                    MergingMediaSource(video, factory.createMediaSource(audioItem))
+                } ?: video
+            }
+            var backupIndex = 0
+            val allVideoUrls = (listOf(stream.videoUrl) + stream.videoBackups).distinct()
+            addListener(object : androidx.media3.common.Player.Listener {
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                    if (backupIndex < allVideoUrls.lastIndex) {
+                        backupIndex++
+                        setMediaSource(sourceFor(allVideoUrls[backupIndex]))
+                        prepare()
+                        playWhenReady = true
+                    }
+                }
+            })
+            setMediaSource(sourceFor(stream.videoUrl))
+            prepare()
+            playWhenReady = autoplay
         }
     }
     DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
