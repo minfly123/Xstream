@@ -330,7 +330,7 @@ private fun PlayerScreen(request: PlayRequest, onBack: () -> Unit) {
 @Composable
 private fun PlayerSurface(stream: StreamInfo) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val player = remember(stream) {
+    val exoPlayer = remember(stream) {
         val dataSourceFactory = DefaultHttpDataSource.Factory().setUserAgent(USER_AGENT)
             .setDefaultRequestProperties(mapOf("Referer" to "https://www.bilibili.tv/", "Origin" to "https://www.bilibili.tv"))
             .setConnectTimeoutMs(15000).setReadTimeoutMs(20000)
@@ -343,9 +343,9 @@ private fun PlayerSurface(stream: StreamInfo) {
             setMediaSource(source); prepare(); playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
-    AndroidView(factory = { ctx -> PlayerView(ctx).apply { player = this@apply.player; useController = true; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) } },
-        update = { it.player = player }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black))
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
+    AndroidView(factory = { ctx -> PlayerView(ctx).apply { this.player = exoPlayer; useController = true; setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING) } },
+        update = { it.player = exoPlayer }, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black))
 }
 
 @Composable
