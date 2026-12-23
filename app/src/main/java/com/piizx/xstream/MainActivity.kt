@@ -131,7 +131,7 @@ private suspend fun fetchHome(): List<CatalogItem> {
 }
 
 private suspend fun searchCatalog(query: String): List<CatalogItem> {
-    val array = apiGet("/api/search?q=\${Uri.encode(query)}&page=1&size=24").optJSONArray("items") ?: return emptyList()
+    val array = apiGet("/api/search?q=${Uri.encode(query)}&page=1&size=24").optJSONArray("items") ?: return emptyList()
     return buildList {
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
@@ -146,18 +146,18 @@ private suspend fun searchCatalog(query: String): List<CatalogItem> {
 }
 
 private suspend fun fetchEpisodes(seasonId: String): List<EpisodeItem> {
-    val array = apiGet("/api/episodes?id=\${Uri.encode(seasonId)}").optJSONArray("episodes") ?: return emptyList()
+    val array = apiGet("/api/episodes?id=${Uri.encode(seasonId)}").optJSONArray("episodes") ?: return emptyList()
     return buildList {
         for (i in 0 until array.length()) {
             val obj = array.optJSONObject(i) ?: continue
             val id = obj.safeString("episode_id")
-            if (id.isNotBlank()) add(EpisodeItem(id, obj.safeString("title").ifBlank { "Episode \${i + 1}" }, obj.safeString("cover")))
+            if (id.isNotBlank()) add(EpisodeItem(id, obj.safeString("title").ifBlank { "Episode ${i + 1}" }, obj.safeString("cover")))
         }
     }
 }
 
 private suspend fun fetchStream(request: PlayRequest, quality: Int): StreamInfo {
-    val json = apiGet("/api/playurl?id=\${Uri.encode(request.id)}&type=\${request.type}&quality=$quality")
+    val json = apiGet("/api/playurl?id=${Uri.encode(request.id)}&type=${request.type}&quality=$quality")
     val videos = json.optJSONArray("videos") ?: throw IllegalStateException("Sumber video tidak tersedia.")
     val video = (0 until videos.length()).mapNotNull { videos.optJSONObject(it) }
         .firstOrNull { it.safeString("url").isNotBlank() }
@@ -181,7 +181,7 @@ private suspend fun downloadMedia(
     val stream = fetchStream(request, quality)
     val dir = downloadDirectory(context)
     val safeId = request.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
-    val key = "\${request.type}_$safeId"
+    val key = "${request.type}_$safeId"
     val videoFile = File(dir, "$key.video.m4s")
     val audioFile = File(dir, "$key.audio.m4s")
     val metaFile = File(dir, "$key.json")
@@ -242,7 +242,8 @@ private suspend fun removeDownload(context: Context, media: DownloadedMedia) = w
     File(media.videoPath).delete()
     if (media.audioPath.isNotBlank()) File(media.audioPath).delete()
     val safeId = media.id.replace(Regex("[^A-Za-z0-9_-]"), "_")
-    File(downloadDirectory(context), "\${media.type}_$safeId.json").delete()
+    File(downloadDirectory(context), "${media.type}_$safeId.json").delete()
+    Unit
 }
 
 private fun hasWifi(context: Context): Boolean {
@@ -345,11 +346,11 @@ fun XstreamApp() {
                     onPlay = { playRequest = PlayRequest(selected!!.id, selected!!.type, selected!!.title); offlineMedia = null },
                     onDownload = { scope.launch { startDownload(PlayRequest(selected!!.id, selected!!.type, selected!!.title), selected!!.cover) } },
                     onToggleFavorite = { toggleFavorite(selected!!.id) },
-                    onPlayEpisode = { ep -> playRequest = PlayRequest(ep.id, "ogv", "\${selected!!.title} · \${ep.title}"); offlineMedia = null },
-                    onDownloadEpisode = { ep -> scope.launch { startDownload(PlayRequest(ep.id, "ogv", "\${selected!!.title} · \${ep.title}"), ep.cover.ifBlank { selected!!.cover }) } },
+                    onPlayEpisode = { ep -> playRequest = PlayRequest(ep.id, "ogv", "${selected!!.title} · ${ep.title}"); offlineMedia = null },
+                    onDownloadEpisode = { ep -> scope.launch { startDownload(PlayRequest(ep.id, "ogv", "${selected!!.title} · ${ep.title}"), ep.cover.ifBlank { selected!!.cover }) } },
                     onDownloadAll = { eps -> scope.launch { eps.forEachIndexed { index, ep ->
-                        downloadMessage = "Mengunduh episode \${index + 1} dari \${eps.size}…"
-                        startDownload(PlayRequest(ep.id, "ogv", "\${selected!!.title} · \${ep.title}"), ep.cover.ifBlank { selected!!.cover })
+                        downloadMessage = "Mengunduh episode ${index + 1} dari ${eps.size}…"
+                        startDownload(PlayRequest(ep.id, "ogv", "${selected!!.title} · ${ep.title}"), ep.cover.ifBlank { selected!!.cover })
                         if (downloadMessage?.contains("gagal", true) == true) return@launch
                     } } }
                 )
@@ -492,7 +493,7 @@ private fun HomeScreen(
         if (!loading && error == null && catalog.isEmpty()) item {
             Text("Belum ada judul untuk ditampilkan.", color = p.muted, modifier = Modifier.padding(22.dp))
         }
-        items(catalog, key = { "\${it.type}-\${it.id}" }) { item ->
+        items(catalog, key = { "${it.type}-${it.id}" }) { item ->
             MediaCard(item, p, favorites.contains(item.id), Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { onOpen(item) }
         }
     }
@@ -571,7 +572,7 @@ private fun DetailScreen(
                         Spacer(Modifier.height(10.dp))
                         NeoButton(if (downloading) "SEDANG MENGUNDUH…" else "↓  UNDUH VIDEO", p, Modifier.fillMaxWidth(), p.accent2, !downloading, onDownload)
                     } else {
-                        SectionTitle("Daftar episode", p, "\${episodes.size} episode tersedia")
+                        SectionTitle("Daftar episode", p, "${episodes.size} episode tersedia")
                         if (episodes.isNotEmpty()) NeoButton("↓  UNDUH SEMUA EPISODE", p, Modifier.fillMaxWidth(), p.accent, !downloading) { onDownloadAll(episodes) }
                     }
                     if (message != null) Text(message, color = p.text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
@@ -694,8 +695,8 @@ private fun DownloadsScreen(
             }
         } else {
             LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 100.dp)) {
-                item { Text("\${downloads.size} BERKAS TERSIMPAN", color = p.muted, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 8.dp)) }
-                items(downloads, key = { "\${it.type}-\${it.id}" }) { media ->
+                item { Text("${downloads.size} BERKAS TERSIMPAN", color = p.muted, fontSize = 10.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(bottom = 8.dp)) }
+                items(downloads, key = { "${it.type}-${it.id}" }) { media ->
                     NeoCard(p, Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (media.cover.isNotBlank()) AsyncImage(media.cover, media.title, Modifier.size(88.dp, 72.dp).clip(RoundedCornerShape(5.dp)))
@@ -735,7 +736,7 @@ private fun FavoritesScreen(p: Palette, items: List<CatalogItem>, favorites: Set
                 Text("Simpan judul dari halaman detail untuk menemukannya lagi di sini.", color = p.muted, fontSize = 12.sp)
             }
         } else LazyColumn(contentPadding = PaddingValues(bottom = 100.dp)) {
-            items(items, key = { "\${it.type}-\${it.id}" }) { item -> MediaCard(item, p, true, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { onOpen(item) } }
+            items(items, key = { "${it.type}-${it.id}" }) { item -> MediaCard(item, p, true, Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) { onOpen(item) } }
         }
     }
 }
@@ -798,7 +799,7 @@ private fun SettingsScreen(
                     Spacer(Modifier.width(9.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Unduhan tersimpan", color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text("\${downloads.size} berkas di penyimpanan aplikasi", color = p.muted, fontSize = 10.sp)
+                        Text("${downloads.size} berkas di penyimpanan aplikasi", color = p.muted, fontSize = 10.sp)
                     }
                 }
                 NeoButton("HAPUS SEMUA UNDUHAN", p, Modifier.fillMaxWidth(), p.accent2, downloads.isNotEmpty()) { confirmClear = true }
