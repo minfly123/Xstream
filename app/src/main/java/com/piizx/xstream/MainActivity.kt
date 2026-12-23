@@ -268,9 +268,7 @@ fun XstreamApp() {
     var quality by remember { mutableIntStateOf(prefs.getInt("quality", 64)) }
     var wifiOnly by remember { mutableStateOf(prefs.getBoolean("wifi_only", false)) }
     var autoplay by remember { mutableStateOf(prefs.getBoolean("autoplay", true)) }
-    var darkSystem by remember { mutableStateOf(false) }
     val systemDark = androidx.compose.foundation.isSystemInDarkTheme()
-    darkSystem = systemDark
     val dark = when (themeMode) { "gelap" -> true; "terang" -> false; else -> systemDark }
     val p = if (dark) DarkPalette else LightPalette
     var selectedTab by remember { mutableStateOf("Beranda") }
@@ -378,7 +376,9 @@ fun XstreamApp() {
                 )
             }
             if (!showAbout && playRequest == null && selected == null) {
-                BottomNav(p, selectedTab) { selectedTab = it; if (it == "Beranda") { searching = false; query = ""; scope.launch { loadHome() } }; if (it == "Unduhan") scope.launch { refreshDownloads() } }
+                BottomNav(p, selectedTab, Modifier.align(Alignment.BottomCenter)) { selectedTab = it; if (it == "Beranda") { searching = false; query = ""; scope.launch { loadHome() } }; if (it == "Unduhan") scope.launch { refreshDownloads() } }
+            }
+              }
             }
         }
     }
@@ -602,14 +602,14 @@ private fun DetailScreen(
 }
 
 @Composable
-private fun PlayerScreen(request: PlayRequest, offline: DownloadedMedia?, palette: Palette, autoplay: Boolean, onBack: () -> Unit) {
+private fun PlayerScreen(request: PlayRequest, offline: DownloadedMedia?, palette: Palette, autoplay: Boolean, quality: Int, onBack: () -> Unit) {
     val p = palette
     var stream by remember(request, offline) { mutableStateOf<StreamInfo?>(null) }
     var loading by remember(request, offline) { mutableStateOf(offline == null) }
     var error by remember(request, offline) { mutableStateOf<String?>(null) }
     LaunchedEffect(request, offline) {
         if (offline == null) {
-            try { stream = fetchStream(request, 64) }
+            try { stream = fetchStream(request, quality) }
             catch (e: Exception) { error = e.message ?: "Sumber video tidak dapat diambil." }
             finally { loading = false }
         }
@@ -757,7 +757,7 @@ private fun SettingsScreen(
                 SectionTitle("Tampilan", p, "Neo-Brutalism • pilih suasana layar")
                 Text("Mode tema", color = p.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    listOf("sistem" to "Sistem", "terang" to "Terang", "gelap" to "Gelap").forEach { (value, label) ->
+                    listOf("system" to "Sistem", "terang" to "Terang", "gelap" to "Gelap").forEach { (value, label) ->
                         val selected = theme == value
                         Surface(Modifier.weight(1f).clickable { onTheme(value) }, color = if (selected) p.accent else p.surfaceAlt,
                             shape = RoundedCornerShape(6.dp), border = BorderStroke(2.dp, p.border)) {
@@ -834,8 +834,8 @@ private fun SettingSwitch(title: String, description: String, checked: Boolean, 
 }
 
 @Composable
-private fun BottomNav(p: Palette, selected: String, onSelect: (String) -> Unit) {
-    NavigationBar(containerColor = p.surface, contentColor = p.text, tonalElevation = 0.dp) {
+private fun BottomNav(p: Palette, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
+    NavigationBar(modifier = modifier, containerColor = p.surface, contentColor = p.text, tonalElevation = 0.dp) {
         listOf("Beranda", "Unduhan", "Favorit", "Pengaturan").forEach { tab ->
             val icon = when (tab) {
                 "Beranda" -> Icons.Default.Home
