@@ -55,7 +55,7 @@ async function apiGet(endpoint, params = {}) {
 async function home(page = 1, size = 20) {
   const data = await apiGet("/intl/gateway/web/v2/home/recommend", { pn: String(page), ps: String(size) });
   return { cards: (data?.cards || []).map(card => ({
-    type: card.type, card_type: card.card_type, media_type: card.season_id ? "ogv" : "ugc", id: card.aid || card.season_id || null,
+    type: card.season_id ? "ogv" : "ugc", card_type: card.card_type, media_type: card.season_id ? "ogv" : "ugc", id: card.season_id || card.aid || null,
     title: card.title || "", cover: card.cover || "", duration: card.duration || null,
     view: card.view || null, author: card.author?.nickname || null
   })) };
@@ -96,19 +96,40 @@ async function playurl(id, isOgv, quality) {
     ? { ep_id: cleanId, qn: String(quality), type: "0", tf: "0" }
     : { aid: cleanId, qn: String(quality), type: "0", tf: "0" };
   const data = await apiGet("/intl/gateway/web/playurl", params);
-  const player = data?.playurl || {};
-  return {
-    quality: player.quality, duration_ms: player.duration,
-    videos: (player.video || []).map(v => ({
-      quality: v.video_resource?.quality, bandwidth: v.video_resource?.bandwidth,
-      size: v.video_resource?.size, url: v.video_resource?.url || null,
-      backup_url: v.video_resource?.backup_url || null
-    })).filter(v => v.url),
-    audios: (player.audio_resource || []).map(a => ({
-      quality: a.quality, bandwidth: a.bandwidth, size: a.size,
-      url: a.url || null, backup_url: a.backup_url || []
-    })).filter(a => a.url)
-  };
+  const player = data?.playurl || data || {};
+  const videoEntries = Array.isArray(player.video) ? player.video : [];
+  const audioEntries = Array.isArray(player.audio_resource) ? player.audio_resource : [];
+  const videos = videoEntries.map(entry => {
+    const resource = entry.video_resource || entry;
+    const stream = entry.stream_info || {};
+    const url = resource.url || stream.url || entry.url || null;
+    const backups = resource.backup_url || stream.backup_url || entry.backup_url || [];
+    return {
+      quality: resource.quality || entry.quality || stream.quality || null,
+      bandwidth: resource.bandwidth || entry.bandwidth || stream.bandwidth || null,
+      size: resource.size || entry.size || null,
+      url,
+      backup_url: Array.isArray(backups) ? backups : (backups ? [backups] : [])
+    };
+  }).filter(entry => typeof entry.url === "string" && entry.url.startsWith("http"));
+  const audios = audioEntries.map(entry => {
+    const resource = entry.audio_resource || entry;
+    const url = resource.url || entry.url || null;
+    const backups = resource.backup_url || entry.backup_url || [];
+    return {
+      quality: resource.quality || entry.quality || null,
+      bandwidth: resource.bandwidth || entry.bandwidth || null,
+      size: resource.size || entry.size || null,
+      url,
+      backup_url: Array.isArray(backups) ? backups : (backups ? [backups] : [])
+    };
+  }).filter(entry => typeof entry.url === "string" && entry.url.startsWith("http"));
+  if (!videos.length) {
+    const code = data?.code ?? player?.code ?? "NO_STREAM";
+    const message = data?.message || player?.message || "Penyedia tidak mengirim format video yang dapat diputar.";
+    throw new Error(`Bstation playurl ${code}: ${message}`);
+  }
+  return { quality: player.quality, duration_ms: player.duration, videos, audios };
 }
 
 async function subtitles(id, isOgv) {
