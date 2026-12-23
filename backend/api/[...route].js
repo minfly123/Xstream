@@ -30,7 +30,7 @@ async function apiGet(endpoint, params = {}) {
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const cookie = await getCookie();
-      const query = new URLSearchParams({ s_locale: "id_ID", platform: "web", ...params });
+      const query = new URLSearchParams({ s_locale: "id_ID", platform: "web", device: "wap", build: "1", ...params });
       const response = await fetch(`${API}${endpoint}?${query}`, {
         headers: {
           "User-Agent": UA,
@@ -54,10 +54,13 @@ async function apiGet(endpoint, params = {}) {
 
 async function home(page = 1, size = 20) {
   const data = await apiGet("/intl/gateway/web/v2/home/recommend", { pn: String(page), ps: String(size) });
-  return { cards: (data?.cards || []).map(card => ({
-    type: card.season_id ? "ogv" : "ugc", card_type: card.card_type, media_type: card.season_id ? "ogv" : "ugc", id: card.season_id || card.aid || null,
+  // Xstream's catalogue is focused on Bstation's licensed OGV catalogue.
+  // UGC cards are creator uploads and look like a general video-sharing feed.
+  const cards = (data?.cards || []).filter(card => card.season_id);
+  return { cards: cards.map(card => ({
+    type: "ogv", card_type: card.card_type, media_type: "ogv", id: card.season_id,
     title: card.title || "", cover: card.cover || "", duration: card.duration || null,
-    view: card.view || null, author: card.author?.nickname || null
+    view: card.view || null, author: card.author?.nickname || card.up_name || null
   })) };
 }
 
@@ -66,10 +69,12 @@ async function search(keyword, page = 1, size = 20) {
   const data = await apiGet("/intl/gateway/web/v2/search_v2", { keyword, pn: String(page), ps: String(size) });
   const items = [];
   for (const mod of data?.modules || []) for (const item of mod.items || []) {
+    // Keep only series/episode catalogue entries, not user-uploaded clips.
+    if (!item.season_id) continue;
     items.push({
-      type: item.season_id ? "ogv" : "ugc", id: item.season_id || item.aid || item.id || null,
+      type: "ogv", id: item.season_id,
       title: item.title || "", cover: item.cover || "", duration: item.duration || null,
-      view: item.view || null, author: item.author?.nickname || null
+      view: item.view || null, author: item.author?.nickname || item.up_name || null
     });
   }
   return { keyword, count: items.length, items };
